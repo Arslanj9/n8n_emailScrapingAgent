@@ -1,0 +1,307 @@
+{
+  "name": "Email Scraper using google maps",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "query"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        144
+      ],
+      "id": "6a44d475-9374-42f9-81ef-e6e1c6a8f1ef",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "url": "=https://www.google.com/maps/search/{{ $json.query }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        144
+      ],
+      "id": "978c2687-8862-4903-b16e-75e804afa908",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the HTML string from previous node\nconst data = $input.first().json.data || $input.first().json.body;\n\n// Regex for all URLs\nconst regex = /https?:\\/\\/[^\\/\"']+/g;\n\n// Match all URLs\nconst urls = data.match(regex) || [];\n\n// Return in n8n format\nreturn urls.map(url => ({\n  json: { url }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        144
+      ],
+      "id": "31b07bce-1ad5-4fac-9ee2-32da5014479a",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1f7561b4-8baa-4320-93cf-a53e2cdb4309",
+              "leftValue": "={{ $json.url }}",
+              "rightValue": "(google|gstatic|ggpht|schema|example|calendly)",
+              "operator": {
+                "type": "string",
+                "operation": "notRegex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        144
+      ],
+      "id": "eaa26efe-1206-4fdb-ab45-079753ce5958",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "url",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        896,
+        144
+      ],
+      "id": "83cfbf50-892e-459a-91e6-9103b5b073f6",
+      "name": "Remove Duplicates"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1344,
+        144
+      ],
+      "id": "a546f630-5307-495e-a35c-4569e817308b",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        144
+      ],
+      "id": "c82850cf-f22b-47c8-896b-488d49ff7350",
+      "name": "HTTP Request for html content",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $json.data;\n\nconst emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.(?!png|jpg|gif|jpeg)[a-zA-Z]{2,}/g;\n\n// Step 1: Collect matches from raw HTML\nlet emails = data.match(emailRegex) || [];\n\n// Step 2: Extract <script type=\"application/ld+json\"> blocks\nconst jsonLdRegex = /<script[^>]*type=\"application\\/ld\\+json\"[^>]*>([\\s\\S]*?)<\\/script>/g;\nlet match;\nwhile ((match = jsonLdRegex.exec(data)) !== null) {\n  try {\n    const jsonData = JSON.parse(match[1].trim());\n    function extractEmailsFromObj(obj) {\n      for (let key in obj) {\n        const val = obj[key];\n        if (typeof val === \"string\") {\n          const found = val.match(emailRegex);\n          if (found) emails.push(...found);\n        } else if (typeof val === \"object\" && val !== null) {\n          extractEmailsFromObj(val);\n        }\n      }\n    }\n    extractEmailsFromObj(jsonData);\n  } catch (err) {\n    // ignore malformed JSON\n  }\n}\n\nreturn {\n  json: {\n    url: $json.url,\n    emails: [...new Set(emails)] // unique emails\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        192
+      ],
+      "id": "b315fdf7-3580-4e50-8a4b-4ce6415685ef",
+      "name": "Extract Emails",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1QJe6ff9D3VADGaOIeZZngTQINd4A--v-MhgmodWXlx4",
+          "mode": "list",
+          "cachedResultName": "Emails using n8n",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1QJe6ff9D3VADGaOIeZZngTQINd4A--v-MhgmodWXlx4/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1QJe6ff9D3VADGaOIeZZngTQINd4A--v-MhgmodWXlx4/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "List": "={{ $json.emails }}"
+          },
+          "matchingColumns": [
+            "List"
+          ],
+          "schema": [
+            {
+              "id": "List",
+              "displayName": "List",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "2c8945ee-e87e-4cdc-a54d-d035ee6d4f2f",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "", 
+          "name": ""
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicates": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request for html content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request for html content": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Emails": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "f1cedcf2-d121-48cc-8368-bffaae7ea908",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ce84faf76248611df83fd93ac4da69dfe6ab829b6da583781cb44e9572629c9d"
+  },
+  "id": "nGKj0ucilA41Fgxj",
+  "tags": []
+}
